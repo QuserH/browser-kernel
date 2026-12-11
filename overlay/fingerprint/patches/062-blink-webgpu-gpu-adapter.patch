@@ -1,18 +1,18 @@
 diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 --- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 +++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
-@@ -3,6 +3,10 @@
- // found in the LICENSE file.
-
+@@ -4,6 +4,10 @@
+ 
  #include "third_party/blink/renderer/modules/webgpu/gpu_adapter.h"
-+
+ 
 +#include <algorithm>
 +#include <cctype>
 +#include <cstdlib>
- 
++
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
-@@ -27,9 +30,375 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_object_builder.h"
+@@ -27,10 +31,376 @@
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "third_party/blink/renderer/platform/wtf/text/format.h"
  
@@ -22,7 +22,7 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
  namespace blink {
  
  namespace {
-+
+ 
 +// MZ: 从 WebGL renderer 字符串解析 GPU 信息
 +struct ParsedGPUInfo {
 +  std::string vendor;        // 例如 "nvidia"、"intel"、"amd"
@@ -385,10 +385,11 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  return info;
 +}
 +
- 
++
  GPUSupportedFeatures* MakeFeatureNameSet(wgpu::Adapter adapter) {
    GPUSupportedFeatures* features = MakeGarbageCollected<GPUSupportedFeatures>();
-@@ -114,6 +483,21 @@
+   DCHECK(features->FeatureNameSet().empty());
+@@ -114,6 +484,25 @@ GPUAdapter::GPUAdapter(
    subgroup_max_size_ = info.subgroupMaxSize;
    power_preference_ = powerProperties.powerPreference;
  
@@ -400,7 +401,11 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  std::string configured_renderer =
 +      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLRenderer();
 +
-+  if (!configured_vendor.empty() && !configured_renderer.empty()) {
++  // webgpu=real 表示让 WebGPU 走宿主机真实适配器，不跟随 WebGL 指纹。
++  const std::string webgpu_mode =
++      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGPUMode();
++  if (!configured_vendor.empty() && !configured_renderer.empty() &&
++      webgpu_mode != "real") {
 +    ParsedGPUInfo parsed =
 +        ParseWebGLRenderer(configured_vendor, configured_renderer);
 +    vendor_ = String::FromUtf8(parsed.vendor);
