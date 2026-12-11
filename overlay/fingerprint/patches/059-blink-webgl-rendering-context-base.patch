@@ -9,19 +9,18 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
  #include "third_party/blink/renderer/platform/wtf/text/string_utf8_adaptor.h"
  #include "third_party/skia/include/core/SkColorType.h"
  #include "third_party/skia/include/core/SkImage.h"
-@@ -4119,8 +4120,9 @@
+@@ -4122,8 +4123,9 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return GetIntParameter(script_state, pname);
      case GL_RENDERBUFFER_BINDING:
        return WebGLAny(script_state, renderbuffer_binding_.Get());
 -    case GL_RENDERER:
--      return WebGLAny(script_state, String("WebKit WebGL"));
 +    case GL_RENDERER: {
-+      return WebGLAny(script_state, String("WebKit WebGL"));
+       return WebGLAny(script_state, String("WebKit WebGL"));
 +    }
      case GL_SAMPLE_ALPHA_TO_COVERAGE:
        return GetBooleanParameter(script_state, pname);
      case GL_SAMPLE_BUFFERS:
-@@ -4137,12 +4139,24 @@
+@@ -4140,12 +4142,24 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return GetWebGLIntArrayParameter(script_state, pname);
      case GL_SCISSOR_TEST:
        return GetBooleanParameter(script_state, pname);
@@ -47,17 +46,16 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
      case GL_STENCIL_BACK_FAIL:
        return GetUnsignedIntParameter(script_state, pname);
      case GL_STENCIL_BACK_FUNC:
-@@ -4197,13 +4211,25 @@
+@@ -4200,13 +4214,25 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return WebGLAny(script_state, unpack_premultiply_alpha_);
      case GC3D_UNPACK_COLORSPACE_CONVERSION_WEBGL:
        return WebGLAny(script_state, unpack_colorspace_conversion_);
 -    case GL_VENDOR:
--      return WebGLAny(script_state, String("WebKit"));
--    case GL_VERSION:
 +    case GL_VENDOR: {
 +      // 遮蔽后的 VENDOR/RENDERER 在 Chrome 里恒为 "WebKit" / "WebKit WebGL"；
 +      // 真实显卡信息只通过 WEBGL_debug_renderer_info（UNMASKED_*）暴露，配置值只作用在那里。
-+      return WebGLAny(script_state, String("WebKit"));
+       return WebGLAny(script_state, String("WebKit"));
+-    case GL_VERSION:
 +    }
 +    case GL_VERSION: {
 +      // MZ: 同上，固定为真实 Chrome 的值。
@@ -76,16 +74,17 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
      case GL_VIEWPORT:
        return GetWebGLIntArrayParameter(script_state, pname);
      case GL_FRAGMENT_SHADER_DERIVATIVE_HINT_OES:  // OES_standard_derivatives
-@@ -4214,24 +4240,42 @@
-           GL_INVALID_ENUM, "getParameter",
-           "invalid parameter name, OES_standard_derivatives not enabled");
+@@ -4219,6 +4245,19 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedRendererWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
 +        // MZ: 配置了 Renderer 就返回配置值；没启用 WEBGL_debug_renderer_info 扩展时
 +        // 保持 Chrome 原样（返回 null 并产生 INVALID_ENUM），不要无条件返回。
 +        std::string configured_renderer = mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLRenderer();
-+        if (!configured_renderer.empty()) {
++        const std::string webgl_info_mode =
++            mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLInfoMode();
++        if (!configured_renderer.empty() && webgl_info_mode != "real" &&
++            webgl_info_mode != "system") {
 +          // 和原版一样向 GPU 进程同步取一次真实值再丢弃：原版这个调用要 ~80µs，
 +          // 直接返回字符串会快两个数量级（每毫秒几千次 vs 十几次），
 +          // BrowserScan 这类站点正是靠调用速度识别被改写的 getParameter。
@@ -95,14 +94,16 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
          return WebGLAny(script_state,
                          String(ContextGL()->GetString(GL_RENDERER)));
        }
-       SynthesizeGLError(
-           GL_INVALID_ENUM, "getParameter",
-           "invalid parameter name, WEBGL_debug_renderer_info not enabled");
+@@ -4228,6 +4267,18 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedVendorWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
 +        std::string configured_vendor = mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLVendor();
-+        if (!configured_vendor.empty()) {
++        const std::string webgl_info_mode =
++            mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLInfoMode();
++        // real/system 模式表示不改写，返回宿主机真实值（与 GL_VERSION 的处理一致）。
++        if (!configured_vendor.empty() && webgl_info_mode != "real" &&
++            webgl_info_mode != "system") {
 +          // 和原版一样向 GPU 进程同步取一次真实值再丢弃：原版这个调用要 ~80µs，
 +          // 直接返回字符串会快两个数量级（每毫秒几千次 vs 十几次），
 +          // BrowserScan 这类站点正是靠调用速度识别被改写的 getParameter。
@@ -112,14 +113,7 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
          return WebGLAny(script_state,
                          String(ContextGL()->GetString(GL_VENDOR)));
        }
-       SynthesizeGLError(
-           GL_INVALID_ENUM, "getParameter",
-           "invalid parameter name, WEBGL_debug_renderer_info not enabled");
-       return ScriptValue::CreateNull(script_state->GetIsolate());
-     case GL_VERTEX_ARRAY_BINDING_OES:  // OES_vertex_array_object
-       if (ExtensionEnabled(kOESVertexArrayObjectName) || IsWebGL2()) {
-         if (!bound_vertex_array_object_->IsDefaultObject())
-@@ -5371,6 +5415,14 @@
+@@ -5375,6 +5426,14 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
        return;
      }
      ContextGL()->ReadPixels(x, y, width, height, format, type, data);
