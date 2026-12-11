@@ -1,12 +1,13 @@
 diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 --- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 +++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
-@@ -3,6 +3,9 @@
+@@ -3,6 +3,10 @@
  // found in the LICENSE file.
- 
+
  #include "third_party/blink/renderer/modules/webgpu/gpu_adapter.h"
 +
 +#include <algorithm>
++#include <cctype>
 +#include <cstdlib>
  
  #include "services/metrics/public/cpp/ukm_builders.h"
