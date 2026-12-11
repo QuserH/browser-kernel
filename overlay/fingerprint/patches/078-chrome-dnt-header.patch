@@ -9,3 +9,24 @@ diff --git a/chrome/browser/renderer_preferences_util.cc b/chrome/browser/render
  #include <string>
  #include <vector>
  
+@@ -30,6 +31,7 @@
+ #include "components/universal_optout/prefs.h"
+ #include "content/public/browser/renderer_preferences_util.h"
+ #include "media/media_buildflags.h"
++#include "mz/fingerprint/behavior_device_settings.h"
+ #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
+ #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
+ #include "third_party/blink/public/mojom/peerconnection/webrtc_ip_handling_policy.mojom.h"
+@@ -155,6 +157,12 @@
+   prefs->enable_referrers = pref_service->GetBoolean(prefs::kEnableReferrers);
+   prefs->enable_do_not_track =
+       pref_service->GetBoolean(prefs::kEnableDoNotTrack);
++  // MZ: DNT 请求头必须和 navigator.doNotTrack 保持一致。之前只改了 JS 返回值，
++  // 开启 DNT 的环境仍然不发 DNT 头，页面一对比就能看出是伪造环境。
++  if (std::optional<bool> configured_dnt =
++          mz::fingerprint::BehaviorDeviceSettings::GetConfiguredDoNotTrack()) {
++    prefs->enable_do_not_track = *configured_dnt;
++  }
+   // TODO(crbug.com/40745270): Clean up kGlobalPrivacyControlForce &
+   // kGlobalPrivacyControlDevToolsOverridest.
+   if (base::FeatureList::IsEnabled(
