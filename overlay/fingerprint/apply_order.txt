@@ -69,6 +69,7 @@
 056-blink-speech-build-gn.patch
 057-blink-speech-synthesis.patch
 058-blink-audio-buffer.patch
+079-blink-offline-audio-context.patch
 059-blink-webgl-rendering-context-base.patch
 060-blink-webgpu-build-gn.patch
 061-blink-webgpu-gpu.patch

@@ -1,0 +1,29 @@
+diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+--- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+@@ -31,6 +31,7 @@
+ #include "base/metrics/histogram_macros.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "media/base/audio_glitch_info.h"
++#include "mz/fingerprint/browser_fingerprint.h"
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_offline_audio_context_options.h"
+@@ -583,6 +584,17 @@
+   Member<AudioBuffer> rendered_buffer = pending_render_targets_.TakeFirst();
+ 
+   CHECK(rendered_buffer);
++  // MZ: 离线渲染结果在交给页面之前一次性加噪。读时再加噪会破坏“写回再读”
++  // 的一致性（页面写已知值后读回发现变化，就能判断内容被改写）。
++  for (unsigned channel = 0; channel < rendered_buffer->numberOfChannels();
++       ++channel) {
++    NotShared<DOMFloat32Array> channel_data =
++        rendered_buffer->getChannelData(channel);
++    if (channel_data && channel_data->Data()) {
++      mz::fingerprint::BrowserFingerprint::ApplyAudioNoise(
++          channel_data->Data(), channel_data->length());
++    }
++  }
+   resolver->Resolve(rendered_buffer.Get());
+ 
+   if (IsRenderComplete()) {

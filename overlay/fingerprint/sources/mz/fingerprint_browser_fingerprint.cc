@@ -312,6 +312,13 @@ UNSAFE_BUFFERS(void BrowserFingerprint::ApplyAudioNoise(float* data, size_t leng
     return;
   }
 
+  // real/system 模式必须保持宿主机的原始音频数据；只有 random/custom 加噪声。
+  // （canvas / WebGL image / client rects 都有同样的模式判断，这里之前漏了。）
+  const std::string mode = mz::config::GetAudioContextMode();
+  if (mode == "real" || mode == "system") {
+    return;
+  }
+
   // 策略：只对渲染后的音频数据添加噪声，跳过空的测试缓冲区
   // CreepJS 会创建空的 AudioBuffer 并写入 AUDIO_TRAP 值进行测试
   // 我们需要识别并跳过这些测试缓冲区
