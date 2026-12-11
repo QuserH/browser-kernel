@@ -11,7 +11,7 @@ diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
  #include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
  #include "third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.h"
  #include "third_party/blink/renderer/platform/graphics/exported_canvas_resource.h"
-@@ -588,6 +591,23 @@
+@@ -588,6 +591,24 @@ ScriptPromise<Blob> OffscreenCanvas::convertToBlob(
    base::TimeTicks start_time = base::TimeTicks::Now();
    scoped_refptr<StaticBitmapImage> image_bitmap = context_->GetImage();
    if (image_bitmap) {
@@ -26,7 +26,8 @@ diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
 +          source->readPixels(nullptr, bitmap.pixmap(), 0, 0)) {
 +        mz::fingerprint::BrowserFingerprint::ApplyCanvasNoise(
 +            static_cast<unsigned char*>(bitmap.getPixels()),
-+            bitmap.computeByteSize());
++            bitmap.computeByteSize(),
++            bitmap.colorType() == kBGRA_8888_SkColorType);
 +        image_bitmap = UnacceleratedStaticBitmapImage::Create(
 +            SkImages::RasterFromBitmap(bitmap));
 +      }

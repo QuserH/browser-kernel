@@ -61,7 +61,12 @@ class BrowserFingerprint {
   // 应用 Canvas 噪声到图像数据
   // data: 图像数据指针
   // length: 数据长度（字节数）
-  static void ApplyCanvasNoise(unsigned char* data, size_t length);
+  // bgra: 内存布局为 BGRA（Skia N32 在 Windows 上）时置 true；
+  //       默认 false 表示 RGBA（getImageData 给页面的布局）。两种布局必须
+  //       得到完全相同的逻辑结果，否则同一张画布的 getImageData 和
+  //       toDataURL/toBlob 会互相矛盾。
+  static void ApplyCanvasNoise(unsigned char* data, size_t length,
+                               bool bgra = false);
 
   // 获取配置的 AudioContext 模式
   static std::string GetConfiguredAudioContextMode();

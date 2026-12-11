@@ -129,7 +129,7 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
 +    if (data && width > 0 && height > 0 && format == GL_RGBA &&
 +        type == GL_UNSIGNED_BYTE) {
 +      mz::fingerprint::BrowserFingerprint::ApplyWebGLImageNoise(
-+          data, static_cast<size_t>(buffer_size.ValueOrDie()));
++          data, static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
 +    }
    }
  }

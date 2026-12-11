@@ -9,7 +9,7 @@ diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_c
  #include "third_party/skia/include/core/SkCanvas.h"
  #include "third_party/skia/include/core/SkColor.h"
  #include "third_party/skia/include/core/SkColorSpace.h"
-@@ -875,6 +876,16 @@
+@@ -875,6 +876,17 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
      }
    }
  
@@ -19,7 +19,8 @@ diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_c
 +    if (pixmap.writable_addr()) {
 +      mz::fingerprint::BrowserFingerprint::ApplyCanvasNoise(
 +          static_cast<unsigned char*>(pixmap.writable_addr()),
-+          pixmap.computeByteSize());
++          pixmap.computeByteSize(),
++          pixmap.colorType() == kBGRA_8888_SkColorType);
 +    }
 +  }
 +

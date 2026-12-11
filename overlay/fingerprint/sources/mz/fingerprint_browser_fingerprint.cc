@@ -211,11 +211,19 @@ std::string BrowserFingerprint::GetConfiguredWebGLRenderer() {
 }
 
 // static
-UNSAFE_BUFFERS(void BrowserFingerprint::ApplyCanvasNoise(unsigned char* data, size_t length)) {
+UNSAFE_BUFFERS(void BrowserFingerprint::ApplyCanvasNoise(unsigned char* data,
+                                                         size_t length,
+                                                         bool bgra)) {
   // Only complete, non-empty RGBA buffers may enter pixel sampling.
   if (!data || length < 4 || length % 4 != 0) {
     return;
   }
+  // 逻辑通道偏移：bgra 布局在内存里是 B,G,R,A，RGBA 布局是 R,G,B,A。
+  // 噪声必须作用在同一个逻辑通道上，才能让两条导出路径（getImageData 用
+  // RGBA、Skia N32 快照用 BGRA）对同一张画布给出相同结果。
+  auto channel_offset = [bgra](size_t channel) -> size_t {
+    return (bgra && channel < 3) ? 2 - channel : channel;
+  };
   // 检查是否启用了 Canvas 指纹保护
   if (mz::config::GetCanvasMode().empty() || mz::config::GetCanvasMode() == "real") {
     return;  // 不添加噪声
@@ -228,8 +236,10 @@ UNSAFE_BUFFERS(void BrowserFingerprint::ApplyCanvasNoise(unsigned char* data, si
     // 【新增】计算内容复杂度 - 统计唯一颜色数量
     std::unordered_set<uint32_t> unique_colors;
     for (size_t i = 0; i + 3 < length; i += 4) {
-      // 只看 RGB，忽略 Alpha
-      uint32_t color = (buffer[i] << 16) | (buffer[i+1] << 8) | buffer[i+2];
+      // 只看 RGB，忽略 Alpha（按逻辑通道取，BGRA/RGBA 两种布局计数一致）
+      uint32_t color = (buffer[i + channel_offset(0)] << 16) |
+                       (buffer[i + channel_offset(1)] << 8) |
+                       buffer[i + channel_offset(2)];
       unique_colors.insert(color);
       // Only the threshold matters; do not allocate one set entry per colour
       // across an arbitrarily large canvas.
@@ -244,17 +254,22 @@ UNSAFE_BUFFERS(void BrowserFingerprint::ApplyCanvasNoise(unsigned char* data, si
       return;  // 内容太简单，不添加噪声
     }
 
-    // 【修改】使用 Profile 级的 seed
+    // 使用 Profile 级的 seed
     uint64_t seed = GetCanvasSeed();
 
     // 混入内容哈希，确保不同内容有不同噪声
-    // 但同一 profile 的同一内容永远一致
-    // Keep the existing sampling behaviour for larger buffers, but never use a
-    // zero stride for small canvases (for example, a 4x3 RGBA image).
-    const size_t sample_limit = std::min(static_cast<size_t>(100), length);
-    const size_t sample_stride = std::max(static_cast<size_t>(1), length / 100);
-    for (size_t i = 0; i < sample_limit; i += sample_stride) {
-      seed = seed * 31 + buffer[i];
+    // 但同一 profile 的同一内容永远一致。
+    // 按逻辑 RGBA 顺序采样：内存布局（RGBA/BGRA）不同也要算出同一个 seed，
+    // 否则同一张画布的 getImageData 与 toDataURL 会改到不同像素上。
+    const size_t total_pixels = length / 4;
+    const size_t sample_pixels = std::min(static_cast<size_t>(100), total_pixels);
+    const size_t sample_stride_px =
+        std::max(static_cast<size_t>(1), total_pixels / 100);
+    for (size_t p = 0; p < sample_pixels; p += sample_stride_px) {
+      const size_t base = p * 4;
+      for (size_t c = 0; c < 4; c++) {
+        seed = seed * 31 + buffer[base + channel_offset(c)];
+      }
     }
     seed ^= static_cast<uint64_t>(length);
 
@@ -284,9 +299,9 @@ UNSAFE_BUFFERS(void BrowserFingerprint::ApplyCanvasNoise(unsigned char* data, si
         continue;
       }
 
-      // 选择要修改的通道(R, G, 或 B)
+      // 选择要修改的逻辑通道(R, G, 或 B)，按当前内存布局换算偏移
       uint32_t channel_random = lcg(seed);
-      size_t channel = channel_random % 3;
+      size_t channel = channel_offset(channel_random % 3);
 
       // 添加 ±1 的噪声
       int noise = (lcg(seed) % 2) ? 1 : -1;
