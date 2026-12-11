@@ -24,4 +24,3 @@ diff --git a/third_party/blink/renderer/modules/webaudio/audio_buffer.cc b/third
      channels_.push_back(channel_data_array);
    }
  }
-diff --git a/third_party/blink/renderer/modules/webaudio/audio_buffer.h b/third_party/blink/renderer/modules/webaudio/audio_buffer.h
