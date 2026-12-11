@@ -1,8 +1,7 @@
 diff --git a/mz/eventbus/eventbus.cc b/mz/eventbus/eventbus.cc
-index e174d8870bc86..138c173a8de90 100644
 --- a/mz/eventbus/eventbus.cc
 +++ b/mz/eventbus/eventbus.cc
-@@ -13,19 +13,27 @@
+@@ -13,19 +13,30 @@
  #include "base/no_destructor.h"
  #include "base/strings/utf_string_conversions.h"
  #include "base/values.h"
@@ -11,6 +10,9 @@ index e174d8870bc86..138c173a8de90 100644
 +#include "chrome/browser/net/profile_network_context_service.h"
 +#include "chrome/browser/net/profile_network_context_service_factory.h"
 +#include "chrome/browser/profiles/profile_manager.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/common/pref_names.h"
++#include "components/prefs/pref_service.h"
  #include "chrome/browser/ui/browser.h"
  #include "chrome/browser/ui/browser_finder.h"
  #include "chrome/browser/ui/browser_window.h"
@@ -37,7 +39,7 @@ index e174d8870bc86..138c173a8de90 100644
  
  namespace mz {
  namespace eventbus {
-@@ -412,6 +420,7 @@ void EventBus::HandleHandshakeResponse(const Message& message) {
+@@ -405,6 +416,7 @@
    // 注册 LaunchConfig handler：接收 Tauri 发送的启动配置（user_data_dir、proxy 等）
    RegisterHandler(Topic::kLaunchConfig, [](const Message& msg) -> std::optional<HandlerResponse> {
      if (msg.data.empty()) {
@@ -45,7 +47,7 @@ index e174d8870bc86..138c173a8de90 100644
        return std::nullopt;
      }
  
-@@ -419,9 +428,34 @@ void EventBus::HandleHandshakeResponse(const Message& message) {
+@@ -412,9 +424,34 @@
      auto value = base::JSONReader::Read(json_str, base::JSON_PARSE_RFC);
  
      if (!value || !value->is_dict()) {
@@ -80,7 +82,7 @@ index e174d8870bc86..138c173a8de90 100644
      // 注意：这些配置在浏览器启动后接收，大部分配置（如 user_data_dir、proxy）
      // 需要在启动时通过命令行参数设置，这里接收主要用于验证配置是否正确传递
      // 未来可能用于动态配置更新（如扩展加载）
-@@ -429,6 +463,64 @@ void EventBus::HandleHandshakeResponse(const Message& message) {
+@@ -422,6 +459,77 @@
      return std::nullopt;
    });
  
@@ -124,6 +126,19 @@ index e174d8870bc86..138c173a8de90 100644
 +            service->UpdateAcceptLanguage();
 +          } else {
 +            LOG(WARNING) << "[MZ Language] ProfileNetworkContextService not found for profile";
++          }
++
++          // MZ: DNT 请求头同理——首个标签页在配置到达之前就创建好了，
++          // renderer preferences 里还是默认的 DNT=off。把配置写进 profile pref，
++          // PrefWatcher 会立刻把新的 renderer preferences 同步到所有已打开页面。
++          const std::string dnt = mz::config::GetDoNotTrack();
++          if (dnt == "0" || dnt == "1") {
++            const bool dnt_enabled = (dnt == "1");
++            if (profile->GetPrefs()->GetBoolean(prefs::kEnableDoNotTrack) !=
++                dnt_enabled) {
++              profile->GetPrefs()->SetBoolean(prefs::kEnableDoNotTrack,
++                                              dnt_enabled);
++            }
 +          }
 +        }
 +      } else {
