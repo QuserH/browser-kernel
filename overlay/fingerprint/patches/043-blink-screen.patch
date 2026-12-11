@@ -46,7 +46,29 @@ diff --git a/third_party/blink/renderer/core/frame/screen.cc b/third_party/blink
    // "If the user agent does not know the color depth or does not want to
    // return it for privacy considerations, it should return 24."
    //
-@@ -131,12 +150,28 @@
+@@ -119,24 +138,50 @@
+ }
+ 
+ int Screen::availLeft() const {
++  // MZ: 指纹配置描述的是单显示器桌面，任务栏在底部时可用区域从 (0,0) 开始；
++  // 否则宿主机把任务栏放左边/窗口在副屏时会泄漏真实的显示器布局。
++  if (mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredScreenWidth() > 0) {
++    return 0;
++  }
++
+   if (!DomWindow())
+     return 0;
+   return GetRect(/*available=*/true).x();
+ }
+ 
+ int Screen::availTop() const {
++  if (mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredScreenWidth() > 0) {
++    return 0;
++  }
++
+   if (!DomWindow())
+     return 0;
+   return GetRect(/*available=*/true).y();
  }
  
  int Screen::availHeight() const {
@@ -75,3 +97,16 @@ diff --git a/third_party/blink/renderer/core/frame/screen.cc b/third_party/blink
    if (!DomWindow())
      return 0;
    return GetRect(/*available=*/true).width();
+@@ -157,6 +202,12 @@
+ }
+ 
+ bool Screen::isExtended() const {
++  // MZ: 配置只描述一台显示器。宿主机接了扩展屏时 isExtended 会直接报告 true，
++  // 和伪造的单屏分辨率/avail 区域对不上。
++  if (mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredScreenWidth() > 0) {
++    return false;
++  }
++
+   if (!DomWindow()) {
+     return false;
+   }
