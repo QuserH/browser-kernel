@@ -1,16 +1,17 @@
 diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 --- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 +++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
-@@ -3,6 +3,8 @@
+@@ -3,6 +3,9 @@
  // found in the LICENSE file.
  
  #include "third_party/blink/renderer/modules/webgpu/gpu_adapter.h"
 +
 +#include <algorithm>
++#include <cstdlib>
  
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
-@@ -27,9 +29,153 @@
+@@ -27,9 +30,213 @@
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "third_party/blink/renderer/platform/wtf/text/format.h"
  
@@ -25,80 +26,109 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +struct ParsedGPUInfo {
 +  std::string vendor;        // 例如 "nvidia", "intel", "amd"
 +  std::string description;   // 例如 "NVIDIA GeForce RTX 4080"
-+  std::string architecture;  // 例如 "ada", "ampere", "xe-lpg"
++  std::string architecture;  // Chrome/Dawn 的架构名，例如 "lovelace"、"rdna-3"
++  std::string device;        // PCI 设备号，例如 "0x2d05"
 +};
 +
-+// MZ: 根据 GPU 型号推断架构
++// MZ: 根据 GPU 型号推断架构。
++// 返回值必须和 Chrome/Dawn 的架构字符串一致（gpu_info 架构表），否则 "ada"、
++// "rdna3"、"gen12" 这种非 Chrome 值本身就是指纹。型号识别不到时返回空串，
++// 由调用方覆盖掉宿主机真实值，避免 AMD 身份读到宿主机 NVIDIA 的 "ampere"。
 +std::string InferArchitecture(const std::string& description) {
-+  // NVIDIA 架构推断
-+  // RTX 50 系（Blackwell）必须单独判断：型号串里没有 "RTX 40/30"，
-+  // 漏掉会让 architecture 保持宿主机真实值（例如 RTX 5060 Ti 配 Ampere 的机器）。
++  // NVIDIA
 +  if (description.find("RTX 50") != std::string::npos) {
-+    return "blackwell";  // Blackwell
++    return "blackwell";
 +  }
-+  if (description.find("RTX 40") != std::string::npos ||
-+      description.find("RTX 4090") != std::string::npos ||
-+      description.find("RTX 4080") != std::string::npos ||
-+      description.find("RTX 4070") != std::string::npos ||
-+      description.find("RTX 4060") != std::string::npos) {
-+    return "ada";  // Ada Lovelace
++  if (description.find("RTX 40") != std::string::npos) {
++    return "lovelace";
 +  }
-+  if (description.find("RTX 30") != std::string::npos ||
-+      description.find("RTX 3090") != std::string::npos ||
-+      description.find("RTX 3080") != std::string::npos ||
-+      description.find("RTX 3070") != std::string::npos ||
-+      description.find("RTX 3060") != std::string::npos) {
++  if (description.find("RTX 30") != std::string::npos) {
 +    return "ampere";
 +  }
 +  if (description.find("RTX 20") != std::string::npos ||
-+      description.find("RTX 2080") != std::string::npos ||
-+      description.find("RTX 2070") != std::string::npos ||
-+      description.find("RTX 2060") != std::string::npos ||
-+      description.find("GTX 16") != std::string::npos ||
-+      description.find("GTX 1660") != std::string::npos ||
-+      description.find("GTX 1650") != std::string::npos) {
++      description.find("GTX 16") != std::string::npos) {
 +    return "turing";
 +  }
-+  if (description.find("GTX 10") != std::string::npos ||
-+      description.find("GTX 1080") != std::string::npos ||
-+      description.find("GTX 1070") != std::string::npos ||
-+      description.find("GTX 1060") != std::string::npos) {
++  if (description.find("GTX 10") != std::string::npos) {
 +    return "pascal";
 +  }
++  if (description.find("GTX 9") != std::string::npos) {
++    return "maxwell";
++  }
 +
-+  // Intel 架构推断
-+  if (description.find("Iris Xe") != std::string::npos ||
-+      description.find("Xe") != std::string::npos) {
++  // Intel
++  if (description.find("Arc") != std::string::npos) {
++    if (description.find("140T") != std::string::npos ||
++        description.find("140V") != std::string::npos ||
++        description.find("130T") != std::string::npos ||
++        description.find("130V") != std::string::npos) {
++      return "xe-2lpg";
++    }
++    if (description.find("B580") != std::string::npos ||
++        description.find("B570") != std::string::npos ||
++        description.find("B770") != std::string::npos) {
++      return "xe-2hpg";
++    }
 +    return "xe-lpg";
 +  }
-+  if (description.find("UHD Graphics") != std::string::npos ||
-+      description.find("HD Graphics") != std::string::npos) {
-+    return "gen12";
++  if (description.find("Iris") != std::string::npos &&
++      description.find("Xe") != std::string::npos) {
++    return "gen-12lp";
++  }
++  if (description.find("UHD Graphics 7") != std::string::npos) {
++    return "gen-12lp";
++  }
++  if (description.find("UHD Graphics") != std::string::npos) {
++    return "gen-11";
++  }
++  if (description.find("HD Graphics") != std::string::npos) {
++    return "gen-9";
++  }
++  if (description.find("Intel") != std::string::npos &&
++      description.find("Graphics") != std::string::npos) {
++    return "xe-lpg";
 +  }
 +
-+  // AMD 架构推断
-+  if (description.find("RX 7") != std::string::npos ||
-+      description.find("RX 7900") != std::string::npos ||
-+      description.find("RX 7800") != std::string::npos ||
-+      description.find("RX 7700") != std::string::npos ||
-+      description.find("RX 7600") != std::string::npos) {
-+    return "rdna3";
++  // AMD
++  if (description.find("RX 9") != std::string::npos) {
++    return "rdna-4";
 +  }
-+  if (description.find("RX 6") != std::string::npos ||
-+      description.find("RX 6900") != std::string::npos ||
-+      description.find("RX 6800") != std::string::npos ||
-+      description.find("RX 6700") != std::string::npos ||
-+      description.find("RX 6600") != std::string::npos) {
-+    return "rdna2";
++  if (description.find("RX 7") != std::string::npos) {
++    return "rdna-3";
 +  }
-+  if (description.find("RX 5") != std::string::npos ||
-+      description.find("RX 5700") != std::string::npos ||
++  if (description.find("RX 6") != std::string::npos) {
++    return "rdna-2";
++  }
++  if (description.find("RX 5700") != std::string::npos ||
 +      description.find("RX 5600") != std::string::npos ||
 +      description.find("RX 5500") != std::string::npos) {
-+    return "rdna";
++    return "rdna-1";
 +  }
-+
-+  // 默认返回空字符串
++  if (description.find("RX 5") != std::string::npos) {
++    return "gcn-4";
++  }
++  if (description.find("Radeon 780M") != std::string::npos ||
++      description.find("Radeon 740M") != std::string::npos ||
++      description.find("Radeon(TM) 780M") != std::string::npos ||
++      description.find("Radeon(TM) 740M") != std::string::npos ||
++      description.find("Radeon(TM) 840M") != std::string::npos ||
++      description.find("Radeon(TM) 860M") != std::string::npos ||
++      description.find("Radeon(TM) 880M") != std::string::npos ||
++      description.find("Radeon(TM) 890M") != std::string::npos) {
++    return "rdna-3";
++  }
++  if (description.find("Radeon(TM) 610M") != std::string::npos) {
++    return "rdna-2";
++  }
++  if (description.find("Vega") != std::string::npos) {
++    return "gcn-5";
++  }
++  if (description.find("Basic Render") != std::string::npos) {
++    return "warp";
++  }
++  if (description.find("SwiftShader") != std::string::npos) {
++    return "swiftshader";
++  }
 +  return "";
 +}
 +
@@ -112,15 +142,25 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  // "Google Inc. (NVIDIA)" -> "nvidia"
 +  size_t vendor_start = vendor_str.find('(');
 +  size_t vendor_end = vendor_str.find(')');
++  std::string vendor_name;
 +  if (vendor_start != std::string::npos && vendor_end != std::string::npos) {
-+    std::string vendor_name = vendor_str.substr(vendor_start + 1, vendor_end - vendor_start - 1);
-+    // 转换为小写
-+    std::transform(vendor_name.begin(), vendor_name.end(), vendor_name.begin(), ::tolower);
-+    info.vendor = vendor_name;
++    vendor_name = vendor_str.substr(vendor_start + 1, vendor_end - vendor_start - 1);
 +  } else {
 +    // 如果没有括号，直接使用整个字符串
-+    std::string vendor_name = vendor_str;
-+    std::transform(vendor_name.begin(), vendor_name.end(), vendor_name.begin(), ::tolower);
++    vendor_name = vendor_str;
++  }
++  std::transform(vendor_name.begin(), vendor_name.end(), vendor_name.begin(), ::tolower);
++  // Chrome/Dawn 的 vendor 取值是 nvidia/amd/intel/microsoft。
++  if (vendor_name.find("nvidia") != std::string::npos) {
++    info.vendor = "nvidia";
++  } else if (vendor_name.find("amd") != std::string::npos ||
++             vendor_name.find("ati") != std::string::npos) {
++    info.vendor = "amd";
++  } else if (vendor_name.find("intel") != std::string::npos) {
++    info.vendor = "intel";
++  } else if (vendor_name.find("microsoft") != std::string::npos) {
++    info.vendor = "microsoft";
++  } else {
 +    info.vendor = vendor_name;
 +  }
 +
@@ -149,6 +189,27 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +          gpu_part = gpu_part.substr(0, end + 1);
 +        }
 +      }
++      // MZ: ANGLE 串里带 PCI 设备号，如 "NVIDIA GeForce RTX 5060 Ti (0x00002D05)"。
++      // WebGPU 的 adapter.info.device 是独立字段，description 不应该带设备号；
++      // 拆出来既给 device_ 用，也从 description 里去掉。
++      size_t id_open = gpu_part.rfind(" (0x");
++      if (id_open != std::string::npos) {
++        size_t id_close = gpu_part.find(')', id_open);
++        if (id_close != std::string::npos) {
++          std::string id_text =
++              gpu_part.substr(id_open + 2, id_close - id_open - 2);
++          char* id_end = nullptr;
++          unsigned long id_value = std::strtoul(id_text.c_str(), &id_end, 16);
++          if (id_end && *id_end == '\0' && id_value > 0) {
++            info.device = id_value <= 0xffff
++                              ? Format("0x{:04x}", id_value).Utf8()
++                              : Format("0x{:08x}", id_value).Utf8();
++          }
++          gpu_part.erase(id_open, id_close - id_open + 1);
++          size_t trimmed = gpu_part.find_last_not_of(" \t");
++          gpu_part = gpu_part.substr(0, trimmed + 1);
++        }
++      }
 +      info.description = gpu_part;
 +    }
 +  } else {
@@ -164,7 +225,7 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
  
  GPUSupportedFeatures* MakeFeatureNameSet(wgpu::Adapter adapter) {
    GPUSupportedFeatures* features = MakeGarbageCollected<GPUSupportedFeatures>();
-@@ -114,6 +260,24 @@
+@@ -114,6 +321,22 @@
    subgroup_max_size_ = info.subgroupMaxSize;
    power_preference_ = powerProperties.powerPreference;
  
@@ -175,15 +236,13 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  if (!configured_vendor.empty() && !configured_renderer.empty()) {
 +    ParsedGPUInfo parsed = ParseWebGLRenderer(configured_vendor, configured_renderer);
 +
-+    if (!parsed.vendor.empty()) {
-+      vendor_ = String::FromUtf8(parsed.vendor);
-+    }
-+    if (!parsed.description.empty()) {
-+      description_ = String::FromUtf8(parsed.description);
-+    }
-+    if (!parsed.architecture.empty()) {
-+      architecture_ = String::FromUtf8(parsed.architecture);
-+    }
++    // 只要配置了显卡串就四个字段全部覆盖（包括空值），不能"解析不到就
++    // 保留宿主机值"：宿主机是 NVIDIA 时，AMD/Intel 身份会从 architecture
++    // 读到 "ampere"、从 device 读到真实的 PCI 号（如 0x2489）。
++    vendor_ = String::FromUtf8(parsed.vendor);
++    architecture_ = String::FromUtf8(parsed.architecture);
++    device_ = String::FromUtf8(parsed.device);
++    description_ = String::FromUtf8(parsed.description);
 +  }
 +
    features_ = MakeFeatureNameSet(GetHandle());
