@@ -19,7 +19,7 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
  #include "third_party/blink/renderer/core/timing/dom_window_performance.h"
  #include "third_party/blink/renderer/core/timing/performance.h"
  #include "third_party/blink/renderer/modules/speech/speech_synthesis_error_event.h"
-@@ -82,9 +86,130 @@
+@@ -82,9 +86,282 @@
        receiver_(this, &window),
        mojom_synthesis_(&window) {}
  
@@ -27,8 +27,10 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
 +
 +// MZ: the real list is the installed Windows TTS voices, which reveals the
 +// machine's real UI/language packs (e.g. de-DE + zh-CN while the profile says
-+// en-US). In every mode except "system" expose a stock Windows voice set that
-+// matches the configured language instead.
++// en-US). Expose the voice set a stock Windows install with the configured
++// display language would have instead. Entries are ordered the way SAPI
++// registers them (alphabetically by voice name), because Chrome marks the
++// first voice in the list as the default one.
 +struct MzVoice {
 +  const char* name;
 +  const char* lang;
@@ -39,21 +41,39 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
 +    {"Microsoft Mark - English (United States)", "en-US"},
 +    {"Microsoft Zira - English (United States)", "en-US"},
 +};
-+
-+struct MzVoiceSet {
-+  const char* language_prefix;  // matched against the configured language
-+  RAW_PTR_EXCLUSION base::span<const MzVoice> voices;  // static data
-+};
-+
 +constexpr MzVoice kEnGbVoices[] = {
 +    {"Microsoft George - English (United Kingdom)", "en-GB"},
 +    {"Microsoft Hazel - English (United Kingdom)", "en-GB"},
 +    {"Microsoft Susan - English (United Kingdom)", "en-GB"},
 +};
++constexpr MzVoice kEnAuVoices[] = {
++    {"Microsoft Catherine - English (Australia)", "en-AU"},
++    {"Microsoft James - English (Australia)", "en-AU"},
++};
++constexpr MzVoice kEnInVoices[] = {
++    {"Microsoft Hemant - English (India)", "en-IN"},
++    {"Microsoft Kalpana - English (India)", "en-IN"},
++};
 +constexpr MzVoice kZhCnVoices[] = {
 +    {"Microsoft Huihui - Chinese (Simplified, PRC)", "zh-CN"},
 +    {"Microsoft Kangkang - Chinese (Simplified, PRC)", "zh-CN"},
 +    {"Microsoft Yaoyao - Chinese (Simplified, PRC)", "zh-CN"},
++};
++constexpr MzVoice kZhTwVoices[] = {
++    {"Microsoft Hanhan - Chinese (Traditional, Taiwan)", "zh-TW"},
++    {"Microsoft Yating - Chinese (Traditional, Taiwan)", "zh-TW"},
++    {"Microsoft Zhiwei - Chinese (Traditional, Taiwan)", "zh-TW"},
++};
++constexpr MzVoice kZhHkVoices[] = {
++    {"Microsoft Tracy - Chinese (Traditional, Hong Kong SAR)", "zh-HK"},
++};
++constexpr MzVoice kJaJpVoices[] = {
++    {"Microsoft Ayumi - Japanese (Japan)", "ja-JP"},
++    {"Microsoft Haruka - Japanese (Japan)", "ja-JP"},
++    {"Microsoft Ichiro - Japanese (Japan)", "ja-JP"},
++};
++constexpr MzVoice kKoKrVoices[] = {
++    {"Microsoft Heami - Korean (Korea)", "ko-KR"},
 +};
 +constexpr MzVoice kDeDeVoices[] = {
 +    {"Microsoft Hedda - German (Germany)", "de-DE"},
@@ -70,13 +90,13 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
 +    {"Microsoft Laura - Spanish (Spain)", "es-ES"},
 +    {"Microsoft Pablo - Spanish (Spain)", "es-ES"},
 +};
-+constexpr MzVoice kJaJpVoices[] = {
-+    {"Microsoft Ayumi - Japanese (Japan)", "ja-JP"},
-+    {"Microsoft Haruka - Japanese (Japan)", "ja-JP"},
-+    {"Microsoft Ichiro - Japanese (Japan)", "ja-JP"},
++constexpr MzVoice kEsMxVoices[] = {
++    {"Microsoft Raul - Spanish (Mexico)", "es-MX"},
++    {"Microsoft Sabina - Spanish (Mexico)", "es-MX"},
 +};
-+constexpr MzVoice kKoKrVoices[] = {
-+    {"Microsoft Heami - Korean (Korea)", "ko-KR"},
++constexpr MzVoice kItItVoices[] = {
++    {"Microsoft Cosimo - Italian (Italy)", "it-IT"},
++    {"Microsoft Elsa - Italian (Italy)", "it-IT"},
 +};
 +constexpr MzVoice kRuRuVoices[] = {
 +    {"Microsoft Irina - Russian (Russia)", "ru-RU"},
@@ -85,50 +105,182 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
 +constexpr MzVoice kPtBrVoices[] = {
 +    {"Microsoft Maria - Portuguese (Brazil)", "pt-BR"},
 +};
-+constexpr MzVoice kItItVoices[] = {
-+    {"Microsoft Elsa - Italian (Italy)", "it-IT"},
-+    {"Microsoft Cosimo - Italian (Italy)", "it-IT"},
++constexpr MzVoice kPtPtVoices[] = {
++    {"Microsoft Helia - Portuguese (Portugal)", "pt-PT"},
++};
++constexpr MzVoice kNlNlVoices[] = {
++    {"Microsoft Frank - Dutch (Netherlands)", "nl-NL"},
++};
++constexpr MzVoice kPlPlVoices[] = {
++    {"Microsoft Paulina - Polish (Poland)", "pl-PL"},
++};
++constexpr MzVoice kSvSeVoices[] = {
++    {"Microsoft Hedvig - Swedish (Sweden)", "sv-SE"},
++};
++constexpr MzVoice kTrTrVoices[] = {
++    {"Microsoft Tolga - Turkish (Turkey)", "tr-TR"},
++};
++constexpr MzVoice kCsCzVoices[] = {
++    {"Microsoft Vlasta - Czech (Czech Republic)", "cs-CZ"},
++};
++constexpr MzVoice kDaDkVoices[] = {
++    {"Microsoft Helle - Danish (Denmark)", "da-DK"},
++};
++constexpr MzVoice kFiFiVoices[] = {
++    {"Microsoft Heidi - Finnish (Finland)", "fi-FI"},
++};
++constexpr MzVoice kNbNoVoices[] = {
++    {"Microsoft Hulda - Norwegian, Bokmal (Norway)", "nb-NO"},
++};
++constexpr MzVoice kHuHuVoices[] = {
++    {"Microsoft Szabolcs - Hungarian (Hungary)", "hu-HU"},
++};
++constexpr MzVoice kRoRoVoices[] = {
++    {"Microsoft Andrei - Romanian (Romania)", "ro-RO"},
++};
++constexpr MzVoice kSkSkVoices[] = {
++    {"Microsoft Filip - Slovak (Slovakia)", "sk-SK"},
++};
++constexpr MzVoice kElGrVoices[] = {
++    {"Microsoft Stefanos - Greek (Greece)", "el-GR"},
++};
++constexpr MzVoice kHeIlVoices[] = {
++    {"Microsoft Asaf - Hebrew (Israel)", "he-IL"},
++};
++constexpr MzVoice kArSaVoices[] = {
++    {"Microsoft Naayf - Arabic (Saudi Arabia)", "ar-SA"},
++};
++constexpr MzVoice kHiInVoices[] = {
++    {"Microsoft Hemant - Hindi (India)", "hi-IN"},
++    {"Microsoft Kalpana - Hindi (India)", "hi-IN"},
++};
++constexpr MzVoice kThThVoices[] = {
++    {"Microsoft Pattara - Thai (Thailand)", "th-TH"},
++};
++constexpr MzVoice kViVnVoices[] = {
++    {"Microsoft An - Vietnamese (Vietnam)", "vi-VN"},
++};
++constexpr MzVoice kIdIdVoices[] = {
++    {"Microsoft Andika - Indonesian (Indonesia)", "id-ID"},
++};
++constexpr MzVoice kMsMyVoices[] = {
++    {"Microsoft Rizwan - Malay (Malaysia)", "ms-MY"},
++};
++constexpr MzVoice kUkUaVoices[] = {
++    {"Microsoft Ostap - Ukrainian (Ukraine)", "uk-UA"},
++};
++
++struct MzVoiceSet {
++  const char* language;  // BCP-47 tag, or the primary tag as a fallback
++  RAW_PTR_EXCLUSION base::span<const MzVoice> voices;  // static data
 +};
 +
 +constexpr MzVoiceSet kVoiceSets[] = {
++    {"en-US", kEnUsVoices},
 +    {"en-GB", kEnGbVoices},
++    {"en-AU", kEnAuVoices},
++    {"en-IN", kEnInVoices},
++    {"en-CA", kEnUsVoices},
++    {"en-SG", kEnGbVoices},
++    {"zh-CN", kZhCnVoices},
++    {"zh-TW", kZhTwVoices},
++    {"zh-HK", kZhHkVoices},
++    {"ja-JP", kJaJpVoices},
++    {"ko-KR", kKoKrVoices},
++    {"de-DE", kDeDeVoices},
++    {"fr-FR", kFrFrVoices},
++    {"es-ES", kEsEsVoices},
++    {"es-MX", kEsMxVoices},
++    {"it-IT", kItItVoices},
++    {"ru-RU", kRuRuVoices},
++    {"pt-BR", kPtBrVoices},
++    {"pt-PT", kPtPtVoices},
++    {"nl-NL", kNlNlVoices},
++    {"pl-PL", kPlPlVoices},
++    {"sv-SE", kSvSeVoices},
++    {"tr-TR", kTrTrVoices},
++    {"cs-CZ", kCsCzVoices},
++    {"da-DK", kDaDkVoices},
++    {"fi-FI", kFiFiVoices},
++    {"nb-NO", kNbNoVoices},
++    {"hu-HU", kHuHuVoices},
++    {"ro-RO", kRoRoVoices},
++    {"sk-SK", kSkSkVoices},
++    {"el-GR", kElGrVoices},
++    {"he-IL", kHeIlVoices},
++    {"ar-SA", kArSaVoices},
++    {"hi-IN", kHiInVoices},
++    {"th-TH", kThThVoices},
++    {"vi-VN", kViVnVoices},
++    {"id-ID", kIdIdVoices},
++    {"ms-MY", kMsMyVoices},
++    {"uk-UA", kUkUaVoices},
++    // 主语言回退：Windows 没有独立语音包的地区变体共用基础语言的语音
++    // （例如 de-AT 装的是 de-DE 的语音包）。
++    {"en", kEnUsVoices},
 +    {"zh", kZhCnVoices},
++    {"ja", kJaJpVoices},
++    {"ko", kKoKrVoices},
 +    {"de", kDeDeVoices},
 +    {"fr", kFrFrVoices},
 +    {"es", kEsEsVoices},
-+    {"ja", kJaJpVoices},
-+    {"ko", kKoKrVoices},
-+    {"ru", kRuRuVoices},
-+    {"pt", kPtBrVoices},
 +    {"it", kItItVoices},
++    {"ru", kRuRuVoices},
++    {"pt", kPtPtVoices},
++    {"nl", kNlNlVoices},
++    {"pl", kPlPlVoices},
++    {"sv", kSvSeVoices},
++    {"tr", kTrTrVoices},
++    {"cs", kCsCzVoices},
++    {"da", kDaDkVoices},
++    {"fi", kFiFiVoices},
++    {"nb", kNbNoVoices},
++    {"hu", kHuHuVoices},
++    {"ro", kRoRoVoices},
++    {"sk", kSkSkVoices},
++    {"el", kElGrVoices},
++    {"he", kHeIlVoices},
++    {"ar", kArSaVoices},
++    {"hi", kHiInVoices},
++    {"th", kThThVoices},
++    {"vi", kViVnVoices},
++    {"id", kIdIdVoices},
++    {"ms", kMsMyVoices},
++    {"uk", kUkUaVoices},
 +};
++
++base::span<const MzVoice> LookupMzVoices(const std::string& language) {
++  for (const MzVoiceSet& set : kVoiceSets) {
++    if (language == set.language) {
++      return set.voices;
++    }
++  }
++  const size_t dash = language.find('-');
++  if (dash != std::string::npos) {
++    const std::string primary = language.substr(0, dash);
++    for (const MzVoiceSet& set : kVoiceSets) {
++      if (primary == set.language) {
++        return set.voices;
++      }
++    }
++  }
++  return {};
++}
 +
 +Vector<mojom::blink::SpeechSynthesisVoicePtr> MakeMzVoices(
 +    const std::string& language) {
 +  Vector<mojom::blink::SpeechSynthesisVoicePtr> voices;
-+  auto add = [&voices](const MzVoice& v, bool is_default) {
++  bool first = true;
++  for (const MzVoice& v : LookupMzVoices(language)) {
 +    auto voice = mojom::blink::SpeechSynthesisVoice::New();
 +    voice->voice_uri = String::FromUtf8(v.name);
 +    voice->name = String::FromUtf8(v.name);
 +    voice->lang = String::FromUtf8(v.lang);
 +    voice->is_local_service = true;
-+    voice->is_default = is_default;
-+    voices.push_back(std::move(voice));
-+  };
-+  bool first = true;
-+  for (const MzVoiceSet& set : kVoiceSets) {
-+    if (language.rfind(set.language_prefix, 0) == 0) {
-+      for (const MzVoice& v : set.voices) {
-+        add(v, first);
-+        first = false;
-+      }
-+      break;
-+    }
-+  }
-+  // Windows always ships the en-US voices as well.
-+  for (const MzVoice& v : kEnUsVoices) {
-+    add(v, first);
++    // Chrome 把列表里的第一个语音标记为默认语音。
++    voice->is_default = first;
 +    first = false;
++    voices.push_back(std::move(voice));
 +  }
 +  return voices;
 +}
@@ -138,11 +290,11 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
  void SpeechSynthesis::OnSetVoiceList(
      Vector<mojom::blink::SpeechSynthesisVoicePtr> mojom_voices) {
    voice_list_.clear();
-+  // MZ: 非 "system" 模式一律使用与配置语言匹配的标准 Windows 语音列表。
++  // MZ: 只有 random/custom 模式才伪造语音列表；real/system 让真实语音通过。
 +  {
 +    const std::string speech_mode =
 +        mz::fingerprint::BrowserFingerprint::GetConfiguredSpeechVoicesMode();
-+    if (!speech_mode.empty() && speech_mode != "system") {
++    if (speech_mode == "random" || speech_mode == "custom") {
 +      mojom_voices = MakeMzVoices(
 +          mz::fingerprint::NetworkLocationFingerprint::GetConfiguredLanguage());
 +    }
@@ -150,7 +302,7 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
    for (auto& mojom_voice : mojom_voices) {
      voice_list_.push_back(
          MakeGarbageCollected<SpeechSynthesisVoice>(std::move(mojom_voice)));
-@@ -95,6 +220,7 @@
+@@ -95,6 +372,7 @@
  const HeapVector<Member<SpeechSynthesisVoice>>& SpeechSynthesis::getVoices() {
    // Kick off initialization here to ensure voice list gets populated.
    std::ignore = TryEnsureMojomSynthesis();
