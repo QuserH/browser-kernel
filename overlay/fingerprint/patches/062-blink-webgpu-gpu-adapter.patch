@@ -1,5 +1,4 @@
 diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
-index 67cc57071404f..8826a15816097 100644
 --- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 +++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
 @@ -4,6 +4,8 @@
@@ -11,9 +10,9 @@ index 67cc57071404f..8826a15816097 100644
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
  #include "third_party/blink/renderer/bindings/core/v8/v8_object_builder.h"
-@@ -25,10 +27,149 @@
- #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+@@ -27,10 +29,154 @@
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/text/format.h"
  
 +// MZ: 引入指纹配置接口
 +#include "mz/fingerprint/browser_fingerprint.h"
@@ -32,6 +31,11 @@ index 67cc57071404f..8826a15816097 100644
 +// MZ: 根据 GPU 型号推断架构
 +std::string InferArchitecture(const std::string& description) {
 +  // NVIDIA 架构推断
++  // RTX 50 系（Blackwell）必须单独判断：型号串里没有 "RTX 40/30"，
++  // 漏掉会让 architecture 保持宿主机真实值（例如 RTX 5060 Ti 配 Ampere 的机器）。
++  if (description.find("RTX 50") != std::string::npos) {
++    return "blackwell";  // Blackwell
++  }
 +  if (description.find("RTX 40") != std::string::npos ||
 +      description.find("RTX 4090") != std::string::npos ||
 +      description.find("RTX 4080") != std::string::npos ||
@@ -161,7 +165,7 @@ index 67cc57071404f..8826a15816097 100644
  GPUSupportedFeatures* MakeFeatureNameSet(wgpu::Adapter adapter) {
    GPUSupportedFeatures* features = MakeGarbageCollected<GPUSupportedFeatures>();
    DCHECK(features->FeatureNameSet().empty());
-@@ -112,6 +253,24 @@ GPUAdapter::GPUAdapter(
+@@ -114,6 +260,24 @@
    subgroup_max_size_ = info.subgroupMaxSize;
    power_preference_ = powerProperties.powerPreference;
  
