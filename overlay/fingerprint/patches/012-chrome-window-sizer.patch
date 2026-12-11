@@ -1,16 +1,16 @@
 diff --git a/chrome/browser/ui/window_sizer/window_sizer.cc b/chrome/browser/ui/window_sizer/window_sizer.cc
-index 80a7479fa3912..a1392272c3c10 100644
 --- a/chrome/browser/ui/window_sizer/window_sizer.cc
 +++ b/chrome/browser/ui/window_sizer/window_sizer.cc
-@@ -26,6 +26,7 @@
+@@ -25,6 +25,8 @@
  #include "ui/base/ui_base_switches.h"
  #include "ui/display/display.h"
  #include "ui/display/screen.h"
++#include "mz/fingerprint/screen_hardware_fingerprint.h"
 +#include "mz/fingerprint/window_settings.h"
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "chrome/browser/ui/window_sizer/window_sizer_chromeos.h"
-@@ -254,6 +255,56 @@ void WindowSizer::DetermineWindowBoundsAndShowState(
+@@ -252,6 +254,82 @@
      const gfx::Rect& specified_bounds,
      gfx::Rect* bounds,
      ui::mojom::WindowShowState* show_state) {
@@ -21,6 +21,23 @@ index 80a7479fa3912..a1392272c3c10 100644
 +  bool has_position = mz::fingerprint::WindowSettings::GetConfiguredWindowPosition(&configured_x, &configured_y);
 +
 +  if (has_size && configured_width > 0 && configured_height > 0) {
++    // MZ: 窗口不能比伪造出来的屏幕还大。outerWidth/outerHeight 超过
++    // screen.width/availHeight 是用鼠标拖不出来的状态，页面能据此发现
++    // “分辨率/缩放比例是配置值，窗口却在真实屏幕上”。
++    const int configured_screen_width =
++        mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredScreenWidth();
++    const int configured_screen_height =
++        mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredScreenHeight();
++    if (configured_screen_width > 0 && configured_width > configured_screen_width) {
++      configured_width = configured_screen_width;
++    }
++    // 和 Screen::availHeight() 一致：扣掉底部任务栏。
++    constexpr int kMzTaskbarHeight = 40;
++    if (configured_screen_height > kMzTaskbarHeight * 2 &&
++        configured_height > configured_screen_height - kMzTaskbarHeight) {
++      configured_height = configured_screen_height - kMzTaskbarHeight;
++    }
++
 +    // 获取当前显示器的工作区域
 +    gfx::Rect work_area = GetDisplayForNewWindow().work_area();
 +
@@ -57,6 +74,15 @@ index 80a7479fa3912..a1392272c3c10 100644
 +      // 没有配置位置，默认居中
 +      x = work_area.x() + (work_area.width() - configured_width) / 2;
 +      y = work_area.y() + (work_area.height() - configured_height) / 2;
++    }
++
++    // MZ: 窗口坐标同样收敛到伪造屏幕的范围内。宿主机接了副屏且窗口开在
++    // 副屏上时，work_area 坐标可能是负数，和“单屏 + availLeft=0”的配置矛盾。
++    if (configured_screen_width > 0) {
++      x = std::max(0, std::min(x, configured_screen_width - configured_width));
++    }
++    if (configured_screen_height > 0) {
++      y = std::max(0, std::min(y, configured_screen_height - configured_height));
 +    }
 +
 +    *bounds = gfx::Rect(x, y, configured_width, configured_height);
