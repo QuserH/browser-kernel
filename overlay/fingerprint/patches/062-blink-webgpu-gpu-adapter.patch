@@ -11,7 +11,7 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
  
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
-@@ -27,9 +30,213 @@
+@@ -27,9 +30,375 @@
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "third_party/blink/renderer/platform/wtf/text/format.h"
  
@@ -24,17 +24,204 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +
 +// MZ: 从 WebGL renderer 字符串解析 GPU 信息
 +struct ParsedGPUInfo {
-+  std::string vendor;        // 例如 "nvidia", "intel", "amd"
++  std::string vendor;        // 例如 "nvidia"、"intel"、"amd"
 +  std::string description;   // 例如 "NVIDIA GeForce RTX 4080"
 +  std::string architecture;  // Chrome/Dawn 的架构名，例如 "lovelace"、"rdna-3"
-+  std::string device;        // PCI 设备号，例如 "0x2d05"
 +};
 +
-+// MZ: 根据 GPU 型号推断架构。
-+// 返回值必须和 Chrome/Dawn 的架构字符串一致（gpu_info 架构表），否则 "ada"、
-+// "rdna3"、"gen12" 这种非 Chrome 值本身就是指纹。型号识别不到时返回空串，
-+// 由调用方覆盖掉宿主机真实值，避免 AMD 身份读到宿主机 NVIDIA 的 "ampere"。
-+std::string InferArchitecture(const std::string& description) {
++// MZ: 按 Dawn 的 gpu_info.json 从 PCI 设备号推断架构。
++// 只看描述串会猜错：UHD Graphics 620 是 Gen9，UHD Graphics 730 是 Gen12LP，
++// 单看 "UHD Graphics" 无法区分。PCI 设备号 + Dawn 的掩码才是 Chrome 自己的依据。
++std::string InferArchitectureFromPci(uint32_t device_id,
++                                    const std::string& vendor) {
++  if (device_id == 0) {
++    return "";
++  }
++  if (vendor == "nvidia") {
++    switch (device_id & 0xffffff00u) {
++      case 0x0d00:
++        return "fermi";
++      case 0x0f00:
++      case 0x1000:
++      case 0x1100:
++      case 0x1200:
++        return "kepler";
++      case 0x1300:
++      case 0x1400:
++      case 0x1600:
++      case 0x1700:
++        return "maxwell";
++      case 0x1500:
++      case 0x1b00:
++      case 0x1c00:
++      case 0x1d00:
++        return "pascal";
++      case 0x1e00:
++      case 0x1f00:
++      case 0x2100:
++        return "turing";
++      case 0x2000:
++      case 0x2200:
++      case 0x2400:
++      case 0x2500:
++        return "ampere";
++      case 0x2600:
++      case 0x2700:
++      case 0x2800:
++        return "lovelace";
++      case 0x2b00:
++      case 0x2c00:
++      case 0x2d00:
++      case 0x2f00:
++        return "blackwell";
++    }
++    return "";
++  }
++  if (vendor == "intel") {
++    switch (device_id & 0xff00u) {
++      case 0x0100:
++      case 0x0400:
++      case 0x0a00:
++      case 0x0c00:
++      case 0x0d00:
++      case 0x0f00:
++        return "gen-7";
++      case 0x1600:
++      case 0x2200:
++        return "gen-8";
++      case 0x1900:
++      case 0x3100:
++      case 0x3e00:
++      case 0x5a00:
++      case 0x5900:
++      case 0x8700:
++      case 0x9b00:
++        return "gen-9";
++      case 0x8a00:
++      case 0x4500:
++      case 0x4e00:
++      case 0x9800:
++        return "gen-11";
++      case 0x4600:
++      case 0x4c00:
++      case 0x4900:
++      case 0x9a00:
++      case 0xa700:
++        return "gen-12lp";
++      case 0x4f00:
++      case 0x5600:
++        return "gen-12hp";
++      case 0x7d00:
++      case 0xb600:
++        return "xe-lpg";
++      case 0x6400:
++        return "xe-2lpg";
++      case 0xe200:
++        return "xe-2hpg";
++      case 0xb000:
++        return "xe-3lpg";
++      case 0xfd00:
++        return "xe-3lpg-xs";
++    }
++    return "";
++  }
++  if (vendor == "amd") {
++    // gpu_info.json 里这两个 ID 用 0xFFFF 精确匹配，优先于 0xFFF0 分组。
++    switch (device_id) {
++      case 0x1636:
++      case 0x1638:
++        return "gcn-5";
++      case 0x163f:
++        return "rdna-2";
++    }
++    switch (device_id & 0xfff0u) {
++      case 0x1300:
++      case 0x1310:
++      case 0x6600:
++      case 0x6610:
++      case 0x6660:
++      case 0x6790:
++      case 0x6800:
++      case 0x6810:
++      case 0x6820:
++      case 0x6830:
++        return "gcn-1";
++      case 0x6640:
++      case 0x6650:
++      case 0x67a0:
++      case 0x67b0:
++      case 0x9830:
++      case 0x9850:
++        return "gcn-2";
++      case 0x6900:
++      case 0x6920:
++      case 0x6930:
++      case 0x7300:
++      case 0x9870:
++      case 0x98e0:
++        return "gcn-3";
++      case 0x67c0:
++      case 0x67d0:
++      case 0x67e0:
++      case 0x67f0:
++      case 0x6980:
++      case 0x6990:
++      case 0x6940:
++      case 0x6fd0:
++      case 0x9920:
++        return "gcn-4";
++      case 0x66a0:
++      case 0x6860:
++      case 0x6870:
++      case 0x69a0:
++      case 0x15d0:
++        return "gcn-5";
++      case 0x7310:
++      case 0x7340:
++      case 0x7360:
++        return "rdna-1";
++      case 0x73a0:
++      case 0x73b0:
++      case 0x73d0:
++      case 0x73e0:
++      case 0x73f0:
++      case 0x7400:
++      case 0x7420:
++      case 0x7430:
++      case 0x1430:
++      case 0x15e0:
++      case 0x1640:
++      case 0x1680:
++      case 0x13c0:
++      case 0x13f0:
++        return "rdna-2";
++      case 0x7440:
++      case 0x7470:
++      case 0x7480:
++      case 0x1500:
++      case 0x15b0:
++      case 0x15c0:
++      case 0x7450:
++      case 0x1900:
++      case 0x1580:
++      case 0x1110:
++        return "rdna-3";
++      case 0x7550:
++      case 0x7590:
++        return "rdna-4";
++      case 0x7380:
++        return "cdna-1";
++    }
++    return "";
++  }
++  if (vendor == "microsoft" && (device_id & 0xffffu) == 0x8c) {
++    return "warp";
++  }
++  return "";
++}
++
++// MZ: 描述串兜底（renderer 里没有 PCI 设备号时才会用到）。
++std::string InferArchitectureFromDescription(const std::string& description) {
 +  // NVIDIA
 +  if (description.find("RTX 50") != std::string::npos) {
 +    return "blackwell";
@@ -57,20 +244,6 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  }
 +
 +  // Intel
-+  if (description.find("Arc") != std::string::npos) {
-+    if (description.find("140T") != std::string::npos ||
-+        description.find("140V") != std::string::npos ||
-+        description.find("130T") != std::string::npos ||
-+        description.find("130V") != std::string::npos) {
-+      return "xe-2lpg";
-+    }
-+    if (description.find("B580") != std::string::npos ||
-+        description.find("B570") != std::string::npos ||
-+        description.find("B770") != std::string::npos) {
-+      return "xe-2hpg";
-+    }
-+    return "xe-lpg";
-+  }
 +  if (description.find("Iris") != std::string::npos &&
 +      description.find("Xe") != std::string::npos) {
 +    return "gen-12lp";
@@ -78,10 +251,8 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +  if (description.find("UHD Graphics 7") != std::string::npos) {
 +    return "gen-12lp";
 +  }
-+  if (description.find("UHD Graphics") != std::string::npos) {
-+    return "gen-11";
-+  }
-+  if (description.find("HD Graphics") != std::string::npos) {
++  if (description.find("HD Graphics") != std::string::npos ||
++      description.find("UHD Graphics 6") != std::string::npos) {
 +    return "gen-9";
 +  }
 +  if (description.find("Intel") != std::string::npos &&
@@ -117,9 +288,6 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +      description.find("Radeon(TM) 890M") != std::string::npos) {
 +    return "rdna-3";
 +  }
-+  if (description.find("Radeon(TM) 610M") != std::string::npos) {
-+    return "rdna-2";
-+  }
 +  if (description.find("Vega") != std::string::npos) {
 +    return "gcn-5";
 +  }
@@ -133,23 +301,24 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +}
 +
 +// MZ: 解析 WebGL renderer 字符串
-+// 输入示例: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Direct3D11 vs_5_0 ps_5_0, D3D11)"
-+// 或: "Google Inc. (NVIDIA)"
-+ParsedGPUInfo ParseWebGLRenderer(const std::string& vendor_str, const std::string& renderer_str) {
++// 输入示例: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 (0x00002702) Direct3D11 vs_5_0 ps_5_0, D3D11)"
++ParsedGPUInfo ParseWebGLRenderer(const std::string& vendor_str,
++                                 const std::string& renderer_str) {
 +  ParsedGPUInfo info;
++  uint32_t device_id = 0;
 +
-+  // 解析 vendor
-+  // "Google Inc. (NVIDIA)" -> "nvidia"
++  // vendor: "Google Inc. (NVIDIA)" -> "nvidia"
 +  size_t vendor_start = vendor_str.find('(');
 +  size_t vendor_end = vendor_str.find(')');
 +  std::string vendor_name;
 +  if (vendor_start != std::string::npos && vendor_end != std::string::npos) {
-+    vendor_name = vendor_str.substr(vendor_start + 1, vendor_end - vendor_start - 1);
++    vendor_name =
++        vendor_str.substr(vendor_start + 1, vendor_end - vendor_start - 1);
 +  } else {
-+    // 如果没有括号，直接使用整个字符串
 +    vendor_name = vendor_str;
 +  }
-+  std::transform(vendor_name.begin(), vendor_name.end(), vendor_name.begin(), ::tolower);
++  std::transform(vendor_name.begin(), vendor_name.end(), vendor_name.begin(),
++                 ::tolower);
 +  // Chrome/Dawn 的 vendor 取值是 nvidia/amd/intel/microsoft。
 +  if (vendor_name.find("nvidia") != std::string::npos) {
 +    info.vendor = "nvidia";
@@ -164,34 +333,27 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +    info.vendor = vendor_name;
 +  }
 +
-+  // 解析 renderer
-+  // "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Direct3D11 vs_5_0 ps_5_0, D3D11)"
-+  // 提取 "NVIDIA GeForce RTX 4080"
++  // renderer: 取 ANGLE 括号里的显卡名，并拆出 "(0x0000XXXX)" 设备号。
 +  size_t angle_start = renderer_str.find("ANGLE (");
 +  if (angle_start != std::string::npos) {
 +    size_t comma1 = renderer_str.find(',', angle_start);
 +    size_t comma2 = renderer_str.find(',', comma1 + 1);
 +    if (comma1 != std::string::npos && comma2 != std::string::npos) {
-+      std::string gpu_part = renderer_str.substr(comma1 + 1, comma2 - comma1 - 1);
-+      // 去除前后空格
++      std::string gpu_part =
++          renderer_str.substr(comma1 + 1, comma2 - comma1 - 1);
 +      size_t start = gpu_part.find_first_not_of(" \t");
 +      size_t end = gpu_part.find_last_not_of(" \t");
 +      if (start != std::string::npos && end != std::string::npos) {
 +        gpu_part = gpu_part.substr(start, end - start + 1);
 +      }
-+      // 移除 "Direct3D11 vs_5_0 ps_5_0" 等后缀
 +      size_t direct3d_pos = gpu_part.find("Direct3D");
 +      if (direct3d_pos != std::string::npos) {
 +        gpu_part = gpu_part.substr(0, direct3d_pos);
-+        // 再次去除尾部空格
 +        end = gpu_part.find_last_not_of(" \t");
 +        if (end != std::string::npos) {
 +          gpu_part = gpu_part.substr(0, end + 1);
 +        }
 +      }
-+      // MZ: ANGLE 串里带 PCI 设备号，如 "NVIDIA GeForce RTX 5060 Ti (0x00002D05)"。
-+      // WebGPU 的 adapter.info.device 是独立字段，description 不应该带设备号；
-+      // 拆出来既给 device_ 用，也从 description 里去掉。
 +      size_t id_open = gpu_part.rfind(" (0x");
 +      if (id_open != std::string::npos) {
 +        size_t id_close = gpu_part.find(')', id_open);
@@ -199,11 +361,10 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +          std::string id_text =
 +              gpu_part.substr(id_open + 2, id_close - id_open - 2);
 +          char* id_end = nullptr;
-+          unsigned long id_value = std::strtoul(id_text.c_str(), &id_end, 16);
-+          if (id_end && *id_end == '\0' && id_value > 0) {
-+            info.device = id_value <= 0xffff
-+                              ? Format("0x{:04x}", id_value).Utf8()
-+                              : Format("0x{:08x}", id_value).Utf8();
++          unsigned long id_value =
++              std::strtoul(id_text.c_str(), &id_end, 16);
++          if (id_end && *id_end == '\0') {
++            device_id = static_cast<uint32_t>(id_value);
 +          }
 +          gpu_part.erase(id_open, id_close - id_open + 1);
 +          size_t trimmed = gpu_part.find_last_not_of(" \t");
@@ -213,36 +374,36 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +      info.description = gpu_part;
 +    }
 +  } else {
-+    // 如果不是 ANGLE 格式，直接使用 renderer 字符串
 +    info.description = renderer_str;
 +  }
 +
-+  // 推断架构
-+  info.architecture = InferArchitecture(info.description);
-+
++  info.architecture = InferArchitectureFromPci(device_id, info.vendor);
++  if (info.architecture.empty()) {
++    info.architecture = InferArchitectureFromDescription(info.description);
++  }
 +  return info;
 +}
++
  
  GPUSupportedFeatures* MakeFeatureNameSet(wgpu::Adapter adapter) {
    GPUSupportedFeatures* features = MakeGarbageCollected<GPUSupportedFeatures>();
-@@ -114,6 +321,22 @@
+@@ -114,6 +483,21 @@
    subgroup_max_size_ = info.subgroupMaxSize;
    power_preference_ = powerProperties.powerPreference;
  
-+  // MZ: 如果配置了 WebGL 指纹，用相同的 GPU 信息替换 WebGPU
-+  std::string configured_vendor = mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLVendor();
-+  std::string configured_renderer = mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLRenderer();
++  // MZ: 如果配置了 WebGL 指纹，用同一块显卡覆盖 WebGPU 的 vendor/architecture。
++  // production Chrome 的 adapter.info.device/description 恒为空（只有开启
++  // WebGPU developer features 才填充），所以这里不碰这两个字段。
++  std::string configured_vendor =
++      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLVendor();
++  std::string configured_renderer =
++      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLRenderer();
 +
 +  if (!configured_vendor.empty() && !configured_renderer.empty()) {
-+    ParsedGPUInfo parsed = ParseWebGLRenderer(configured_vendor, configured_renderer);
-+
-+    // 只要配置了显卡串就四个字段全部覆盖（包括空值），不能"解析不到就
-+    // 保留宿主机值"：宿主机是 NVIDIA 时，AMD/Intel 身份会从 architecture
-+    // 读到 "ampere"、从 device 读到真实的 PCI 号（如 0x2489）。
++    ParsedGPUInfo parsed =
++        ParseWebGLRenderer(configured_vendor, configured_renderer);
 +    vendor_ = String::FromUtf8(parsed.vendor);
 +    architecture_ = String::FromUtf8(parsed.architecture);
-+    device_ = String::FromUtf8(parsed.device);
-+    description_ = String::FromUtf8(parsed.description);
 +  }
 +
    features_ = MakeFeatureNameSet(GetHandle());
