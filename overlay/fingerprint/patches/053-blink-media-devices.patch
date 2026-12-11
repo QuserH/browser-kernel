@@ -70,7 +70,7 @@ diff --git a/third_party/blink/renderer/modules/mediastream/media_devices.cc b/t
 +    const String audio_group_id = placeholder_id("audio-group");
 +    if (!audio_input) {
 +      audio_input = make_placeholder(
-+          String("default"),
++          placeholder_id("audio-input"),
 +          "Default - Microphone (Realtek High Definition Audio)",
 +          audio_group_id, mojom::blink::MediaDeviceType::kMediaAudioInput);
 +    }
@@ -82,7 +82,7 @@ diff --git a/third_party/blink/renderer/modules/mediastream/media_devices.cc b/t
 +    }
 +    if (!audio_output) {
 +      audio_output = make_placeholder(
-+          String("default"),
++          placeholder_id("audio-output"),
 +          "Default - Speakers (Realtek High Definition Audio)",
 +          audio_group_id, mojom::blink::MediaDeviceType::kMediaAudioOutput);
 +    }
