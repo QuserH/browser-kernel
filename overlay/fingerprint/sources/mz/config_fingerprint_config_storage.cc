@@ -646,7 +646,8 @@ std::string GetProfileSeed() {
 
 bool IsSystemFontAllowed(const std::string& family) {
   const std::vector<std::string>& fonts = GetFontListStorage();
-  if (fonts.empty() || GetFontListModeStorage() == "system") {
+  if (fonts.empty() || GetFontListModeStorage() == "system" ||
+      GetFontListModeStorage() == "real") {
     return true;
   }
   for (const std::string& allowed : fonts) {
@@ -659,7 +660,8 @@ bool IsSystemFontAllowed(const std::string& family) {
 
 bool IsLocalFontNameAllowed(const std::string& name) {
   const std::vector<std::string>& fonts = GetFontListStorage();
-  if (fonts.empty() || GetFontListModeStorage() == "system") {
+  if (fonts.empty() || GetFontListModeStorage() == "system" ||
+      GetFontListModeStorage() == "real") {
     return true;
   }
   for (const std::string& allowed : fonts) {
