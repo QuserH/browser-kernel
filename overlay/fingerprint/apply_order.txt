@@ -90,3 +90,5 @@
 075-content-devtools-http-token.patch
 076-components-component-updater-no-update-checks.patch
 077-net-tcp-client-socket-mz-local-ports.patch
+
+078-chrome-dnt-header.patch
