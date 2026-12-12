@@ -19,7 +19,7 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
  #include "third_party/blink/renderer/core/timing/dom_window_performance.h"
  #include "third_party/blink/renderer/core/timing/performance.h"
  #include "third_party/blink/renderer/modules/speech/speech_synthesis_error_event.h"
-@@ -82,9 +86,282 @@
+@@ -82,9 +86,287 @@
        receiver_(this, &window),
        mojom_synthesis_(&window) {}
  
@@ -295,8 +295,13 @@ diff --git a/third_party/blink/renderer/modules/speech/speech_synthesis.cc b/thi
 +    const std::string speech_mode =
 +        mz::fingerprint::BrowserFingerprint::GetConfiguredSpeechVoicesMode();
 +    if (speech_mode == "random" || speech_mode == "custom") {
-+      mojom_voices = MakeMzVoices(
++      auto forged = MakeMzVoices(
 +          mz::fingerprint::NetworkLocationFingerprint::GetConfiguredLanguage());
++      // 配置语言没有对应语音集（或配置尚未到达）时保留真实列表：
++      // 真实 Windows 不可能出现 0 个语音，空列表本身就是破绽。
++      if (!forged.empty()) {
++        mojom_voices = std::move(forged);
++      }
 +    }
 +  }
    for (auto& mojom_voice : mojom_voices) {

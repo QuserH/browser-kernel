@@ -1,0 +1,25 @@
+diff --git a/content/browser/font_access/font_enumeration_data_source_win.cc b/content/browser/font_access/font_enumeration_data_source_win.cc
+index dbcb693ab9..0d5fb3cd4c 100644
+--- a/content/browser/font_access/font_enumeration_data_source_win.cc
++++ b/content/browser/font_access/font_enumeration_data_source_win.cc
+@@ -16,6 +16,7 @@
+ #include "base/sequence_checker.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "content/browser/font_access/font_enumeration_cache.h"
++#include "mz/config/fingerprint_config_storage.h"
+ #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+ #include "third_party/blink/public/common/font_access/font_enumeration_table.pb.h"
+ #include "ui/gfx/win/direct_write.h"
+@@ -205,6 +206,12 @@ blink::FontEnumerationTable FontEnumerationDataSourceWin::GetFonts(
+
+     std::optional<std::string> family_name = GetFamilyName(family.Get());
+
++    // MZ: queryLocalFonts() 必须和渲染层共用同一份字体白名单，否则网页
++    // 通过 Local Font Access API 仍能枚举出被隐藏的宿主字体。
++    if (!family_name || !mz::config::IsSystemFontAllowed(*family_name)) {
++      continue;
++    }
++
+     uint32_t font_count = family->GetFontCount();
+     for (uint32_t font_index = 0; font_index < font_count; ++font_index) {
+       Microsoft::WRL::ComPtr<IDWriteFont> font;
