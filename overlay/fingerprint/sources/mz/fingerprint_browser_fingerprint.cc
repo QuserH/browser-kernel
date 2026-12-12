@@ -580,11 +580,13 @@ void BrowserFingerprint::ApplyFontMeasurementNoise(double& width,
     return;
   }
 
-  // 'random' 模式：添加微小的随机噪声到字体测量值
+  // 'random' 模式：添加极小的随机噪声到字体测量值
   if (mode == "random") {
-    // Canvas 文本偏移：≤0.2px 亚像素偏移
-    // 使用 Canvas seed 确保与 Canvas 渲染一致
-
+    // 噪声必须远小于布局量化误差：页面可以用同一字符串的 DOM 布局宽度
+    // （span.getBoundingClientRect().width）和 ctx.measureText().width 对比，
+    // 真实 Chrome 里两者只差 1/64px（≈0.0156）以内的舍入误差。之前 ±0.2px 的
+    // 偏移一次对比就能看出来。这里控制在 ±0.003px，低于量化分辨率，但足以让
+    // 每个环境的 TextMetrics 浮点串不同。
     uint64_t seed = GetCanvasSeed();
 
     // 基于测量值内容生成一致的噪声
@@ -595,8 +597,8 @@ void BrowserFingerprint::ApplyFontMeasurementNoise(double& width,
       uint64_t hash = seed ^ static_cast<uint64_t>(value * 10000) ^ offset;
       hash = (hash * 1103515245 + 12345) & 0x7fffffff;
 
-      // 生成 -0.2 到 +0.2 像素之间的噪声（安全阈值）
-      double noise = ((hash % 1000) / 1000.0 - 0.5) * 0.4;
+      // 生成 -0.003 到 +0.003 像素之间的噪声（低于 1/64px 布局量化误差）
+      double noise = ((hash % 1000) / 1000.0 - 0.5) * 0.006;
       return value + noise;
     };
 
