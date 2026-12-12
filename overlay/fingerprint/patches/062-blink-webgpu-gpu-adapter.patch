@@ -389,7 +389,7 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
  GPUSupportedFeatures* MakeFeatureNameSet(wgpu::Adapter adapter) {
    GPUSupportedFeatures* features = MakeGarbageCollected<GPUSupportedFeatures>();
    DCHECK(features->FeatureNameSet().empty());
-@@ -114,6 +484,25 @@ GPUAdapter::GPUAdapter(
+@@ -114,6 +484,28 @@ GPUAdapter::GPUAdapter(
    subgroup_max_size_ = info.subgroupMaxSize;
    power_preference_ = powerProperties.powerPreference;
  
@@ -402,10 +402,13 @@ diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_pa
 +      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGLRenderer();
 +
 +  // webgpu=real 表示让 WebGPU 走宿主机真实适配器，不跟随 WebGL 指纹。
++  // CPU 适配器（SwiftShader 之类的 fallback）不能改：页面用
++  // requestAdapter({forceFallbackAdapter:true}) 拿到的适配器
++  // info.isFallbackAdapter 为 true，厂商/架构却报 NVIDIA/ampere，前后矛盾。
 +  const std::string webgpu_mode =
 +      mz::fingerprint::BrowserFingerprint::GetConfiguredWebGPUMode();
 +  if (!configured_vendor.empty() && !configured_renderer.empty() &&
-+      webgpu_mode != "real") {
++      webgpu_mode != "real" && adapter_type_ != wgpu::AdapterType::CPU) {
 +    ParsedGPUInfo parsed =
 +        ParseWebGLRenderer(configured_vendor, configured_renderer);
 +    vendor_ = String::FromUtf8(parsed.vendor);
