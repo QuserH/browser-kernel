@@ -1,15 +1,16 @@
 diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
 --- a/third_party/blink/renderer/core/loader/frame_fetch_context.cc
 +++ b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
-@@ -100,6 +100,7 @@
+@@ -100,6 +100,8 @@ BASE_FEATURE(kFastMemoryCacheWithDevTools, base::FEATURE_ENABLED_BY_DEFAULT);
  #include "third_party/blink/renderer/core/loader/resource_initiator_helper.h"
  #include "third_party/blink/renderer/core/loader/resource_load_observer_for_frame.h"
  #include "third_party/blink/renderer/core/loader/subresource_filter.h"
 +#include "mz/config/fingerprint_config_storage.h"
++#include "mz/fingerprint/screen_hardware_fingerprint.h"
  #include "third_party/blink/renderer/core/page/page.h"
  #include "third_party/blink/renderer/core/paint/timing/first_meaningful_paint_detector.h"
  #include "third_party/blink/renderer/core/probe/core_probes.h"
-@@ -672,7 +673,9 @@
+@@ -672,7 +674,9 @@ void FrameFetchContext::AddClientHintsIfNecessary(
      request.SetHttpHeaderField(
          http_names::kDeviceMemory_DEPRECATED,
          AtomicString(String::Number(
@@ -20,7 +21,7 @@ diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/thi
    }
  
    if (ShouldSendClientHint(*policy, resource_origin,
-@@ -681,7 +684,9 @@
+@@ -681,7 +685,9 @@ void FrameFetchContext::AddClientHintsIfNecessary(
      request.SetHttpHeaderField(
          http_names::kDeviceMemory,
          AtomicString(String::Number(
@@ -31,7 +32,7 @@ diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/thi
    }
  
    if (ShouldSendClientHint(*policy, resource_origin,
-@@ -1349,6 +1354,16 @@
+@@ -1349,6 +1355,16 @@ String FrameFetchContext::GetReducedAcceptLanguage() const {
    }
    LocalFrame* frame = document_->GetFrame();
    DCHECK(frame);
@@ -48,3 +49,18 @@ diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/thi
    // If accept language override from inspector emulation, set Accept-Language
    // header as the overridden value.
    String override_accept_language;
+@@ -1362,6 +1378,14 @@ String FrameFetchContext::GetReducedAcceptLanguage() const {
+ }
+ 
+ float FrameFetchContext::GetDevicePixelRatio() const {
++  // MZ: 客户端提示里的 DPR / Resource-Width 必须和 window.devicePixelRatio、
++  // (resolution) 媒体查询一致。否则服务端只要发一次 Accept-CH: DPR，
++  // 就能拿到宿主机的真实缩放比例（例如 1），和脚本里报的 1.25 对不上。
++  if (double configured =
++          mz::fingerprint::ScreenHardwareFingerprint::GetConfiguredDevicePixelRatio();
++      configured > 0) {
++    return static_cast<float>(configured);
++  }
+   if (GetResourceFetcherProperties().IsDetached()) {
+     return frozen_state_->device_pixel_ratio;
+   }
