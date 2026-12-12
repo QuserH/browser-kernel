@@ -1,12 +1,19 @@
 diff --git a/mz/eventbus/BUILD.gn b/mz/eventbus/BUILD.gn
-index bd16689afbf7c..d7cd7ebd01ab7 100644
 --- a/mz/eventbus/BUILD.gn
 +++ b/mz/eventbus/BUILD.gn
-@@ -22,7 +22,6 @@ source_set("eventbus") {
+@@ -22,7 +22,14 @@
    deps = [
      "//base",
      "//chrome/browser:browser_process",
 -    "//mz/console_log",
++    # eventbus.cc 直接 include 了 Chrome 的密码导入实现（LaunchConfig 里导入
++    # CSV 账号），这些头的 mojom 生成目标和实现库必须显式声明，否则编译顺序
++    # 一旦落在 mojom 生成之前就会缺 csv_password_parser.mojom.h。
++    "//chrome/browser/affiliations",
++    "//chrome/browser/password_manager/factories",
++    "//components/password_manager/core/browser",
++    "//components/password_manager/core/browser/import:csv",
++    "//components/password_manager/services/csv_password/public/mojom:mojom",
    ]
  
    # Windows Named Pipe 需要的库
